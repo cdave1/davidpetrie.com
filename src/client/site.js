@@ -107,6 +107,49 @@ function projectIndex(section) {
     if (rows.length > 1) picture(1);
 }
 
+// Copy buttons on fenced code blocks.
+function copyBlocks() {
+    const fallbackCopy = (text, onDone) => {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try {
+            if (document.execCommand('copy')) onDone();
+        } finally {
+            area.remove();
+        }
+    };
+
+    for (const button of document.querySelectorAll('.code-block [data-copy]')) {
+        const code = button.closest('.code-block')?.querySelector('pre code');
+        const label = button.querySelector('.code-block__copy-text') || button;
+        if (!code) continue;
+        let timer;
+        const done = () => {
+            label.textContent = 'Copied';
+            button.classList.add('is-copied');
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                label.textContent = 'Copy';
+                button.classList.remove('is-copied');
+            }, 2000);
+        };
+        button.addEventListener('click', () => {
+            const text = code.textContent || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+            } else {
+                fallbackCopy(text, done);
+            }
+        });
+    }
+}
+
 reveal();
 calmVideos();
+copyBlocks();
 document.querySelectorAll('[data-project-index]').forEach(projectIndex);

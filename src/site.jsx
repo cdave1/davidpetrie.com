@@ -26,6 +26,27 @@ const KEYWORDS = 'software engineer, developer, projects';
 const escape = (s) =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// Fenced code blocks get a header bar with a copy button and stay unwrapped inside a scrolling box.
+const markdownRenderer = new marked.Renderer();
+markdownRenderer.code = (code, infostring) => {
+    const label = (infostring || '').trim().split(/\s+/)[0];
+    const caption = label ? `<span class="code-block__label">${escape(label)}</span>` : '';
+    const icon =
+        '<svg class="code-block__icon" viewBox="0 0 16 16" aria-hidden="true">' +
+        '<rect x="5.5" y="5.5" width="8" height="8" />' +
+        '<path d="M10.5 5.5V2.5h-8v8h3" />' +
+        '</svg>';
+    return (
+        `<div class="code-block">` +
+        `<div class="code-block__bar">${caption}` +
+        `<button class="code-block__copy" type="button" data-copy>${icon}<span class="code-block__copy-text">Copy</span></button>` +
+        `</div>` +
+        `<pre><code>${escape(code)}</code></pre>` +
+        `</div>\n`
+    );
+};
+marked.use({ renderer: markdownRenderer });
+
 // A markdown file starts with a few `key: "value"` lines between --- fences.
 function readFile(file) {
     const raw = fs.readFileSync(file, 'utf8');
