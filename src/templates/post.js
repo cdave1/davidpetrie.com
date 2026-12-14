@@ -68,9 +68,27 @@ export default function PostPage({ post }) {
                             )}
                         </div>
                     )}
-                    {post.date && (
+                    {(post.date || (post.crossposts && post.crossposts.length > 0)) && (
                         <p className="prose-date doc__date">
-                            Written <time>{post.date}</time>
+                            {post.date && (
+                                <>
+                                    Written <time dateTime={post.published}>{post.date}</time>
+                                </>
+                            )}
+                            {post.crossposts && post.crossposts.length > 0 && (
+                                <>
+                                    {post.date ? ' · ' : ''}
+                                    Also published on{' '}
+                                    {post.crossposts.map((item, idx) => (
+                                        <React.Fragment key={item.url}>
+                                            {idx > 0 && ', '}
+                                            <a className="text-link" href={item.url} target="_blank" rel="noopener">
+                                                {item.label}
+                                            </a>
+                                        </React.Fragment>
+                                    ))}
+                                </>
+                            )}
                         </p>
                     )}
                 </div>

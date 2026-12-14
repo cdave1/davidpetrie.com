@@ -27,6 +27,7 @@ const escape = (s) =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Fenced code blocks get a header bar with a copy button and stay unwrapped inside a scrolling box.
+// Standalone images in markdown paragraphs become semantic figures with captions from their alt text.
 const markdownRenderer = new marked.Renderer();
 markdownRenderer.code = (code, infostring) => {
     const label = (infostring || '').trim().split(/\s+/)[0];
@@ -45,17 +46,44 @@ markdownRenderer.code = (code, infostring) => {
         `</div>\n`
     );
 };
+markdownRenderer.image = (href, title, text) => {
+    const alt = text || '';
+    const titleAttr = title ? ` title="${title}"` : '';
+    return `<img src="${escape(href)}" alt="${alt}"${titleAttr} loading="lazy">`;
+};
+markdownRenderer.paragraph = (text) => {
+    const img = text.match(/^<img\b[^>]*alt="([^"]*)"[^>]*>$/);
+    if (img) {
+        const caption = img[1] ? `<figcaption class="caption">${img[1]}</figcaption>` : '';
+        return `<figure class="post-figure">${text}${caption}</figure>\n`;
+    }
+    return `<p>${text}</p>\n`;
+};
 marked.use({ renderer: markdownRenderer });
 
-// A markdown file starts with a few `key: "value"` lines between --- fences.
+// A markdown file starts with `key: "value"` lines (and optional `- item` lists) between --- fences.
 function readFile(file) {
     const raw = fs.readFileSync(file, 'utf8');
     const fence = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
     const meta = {};
     if (fence) {
+        let listKey = null;
         for (const line of fence[1].split(/\r?\n/)) {
-            const kv = line.match(/^(\w+):\s*"?(.*?)"?\s*$/);
-            if (kv) meta[kv[1]] = kv[2];
+            const item = listKey && line.match(/^\s*-\s+"?(.*?)"?\s*$/);
+            if (item) {
+                meta[listKey].push(item[1]);
+                continue;
+            }
+            const kv = line.match(/^(\w+):\s*(.*?)\s*$/);
+            if (!kv) continue;
+            const [, key, rest] = kv;
+            if (rest === '') {
+                meta[key] = [];
+                listKey = key;
+            } else {
+                meta[key] = rest.replace(/^"(.*)"$/, '$1');
+                listKey = null;
+            }
         }
     }
     return { meta, text: fence ? raw.slice(fence[0].length) : raw };
@@ -88,7 +116,13 @@ function readPost(file) {
     }
     const { intro = '', essay = '', note = '' } = sections;
     const paragraphs = marked.lexer(essay).filter((token) => token.type !== 'space').map((token) => marked.parser([token]));
-    const post = { path: meta.path, title: meta.title, description: meta.description, date: meta.date, notes: meta.notes, notesLabel: meta.notesLabel, site: meta.site, siteLabel: meta.siteLabel, image: meta.image, updated: meta.updated, intro: marked.parse(intro), note: marked.parse(note) };
+    const crossposts = (Array.isArray(meta.crossposts) ? meta.crossposts : [])
+        .map((entry) => {
+            const [label, url] = entry.split('|').map((s) => s.trim());
+            return url ? { label, url } : null;
+        })
+        .filter(Boolean);
+    const post = { path: meta.path, title: meta.title, description: meta.description, date: meta.date, author: meta.author, canonical: meta.canonical, crossposts, notes: meta.notes, notesLabel: meta.notesLabel, site: meta.site, siteLabel: meta.siteLabel, image: meta.image, updated: meta.updated, intro: marked.parse(intro), note: marked.parse(note) };
 
     const transcript = file.replace(/\.md$/, '.raw.md');
     if (!fs.existsSync(transcript)) return { ...post, pairs: [{ essay: paragraphs.join('') }] };
@@ -172,6 +206,9 @@ function pages(root) {
             description: post.description,
             image: post.image,
             article: post.published,
+            author: post.author,
+            canonical: post.canonical,
+            crossposts: post.crossposts,
             lastmod: post.updated || post.published,
             element: <PostPage post={post} />,
         });
@@ -191,20 +228,39 @@ function pages(root) {
 
 // What search engines and link previews read: the page's one true address, whether to index it,
 // and its title, summary and picture for a shared link.
-function shareTags({ url, title, description, image, article, noindex, siteUrl }) {
-    const address = new URL(url, siteUrl).href;
+function shareTags({ url, title, description, image, article, lastmod, author, canonical, crossposts, noindex, siteUrl }) {
+    const address = canonical ? new URL(canonical, siteUrl).href : new URL(url, siteUrl).href;
+    const imageUrl = image ? new URL(image, siteUrl).href : null;
     const tags = [
         `<link rel="canonical" href="${escape(address)}">`,
         noindex && '<meta name="robots" content="noindex">',
+        author && `<meta name="author" content="${escape(author)}">`,
         `<meta property="og:site_name" content="David Petrie">`,
         `<meta property="og:type" content="${article ? 'article' : 'website'}">`,
         `<meta property="og:url" content="${escape(address)}">`,
         `<meta property="og:title" content="${escape(title || 'David Petrie')}">`,
         `<meta property="og:description" content="${escape(description || DEFAULT_DESCRIPTION)}">`,
-        image && `<meta property="og:image" content="${escape(new URL(image, siteUrl).href)}">`,
+        imageUrl && `<meta property="og:image" content="${escape(imageUrl)}">`,
         article && `<meta property="article:published_time" content="${escape(article)}">`,
-        `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">`,
+        article && author && `<meta property="article:author" content="${escape(author)}">`,
+        `<meta name="twitter:card" content="${imageUrl ? 'summary_large_image' : 'summary'}">`,
     ];
+    if (article) {
+        const schema = {
+            '@context': 'https://schema.org',
+            '@type': 'BlogPosting',
+            headline: title,
+            description: description || DEFAULT_DESCRIPTION,
+            url: address,
+            mainEntityOfPage: { '@type': 'WebPage', '@id': address },
+            datePublished: article,
+            dateModified: lastmod || article,
+            author: { '@type': 'Person', name: author || 'David Petrie', url: siteUrl },
+            ...(imageUrl ? { image: imageUrl } : {}),
+            ...(crossposts && crossposts.length > 0 ? { sameAs: crossposts.map((c) => c.url) } : {}),
+        };
+        tags.push(`<script type="application/ld+json">${JSON.stringify(schema).replace(/<\//g, '<\\/')}</script>`);
+    }
     return tags.filter(Boolean).join('\n');
 }
 
