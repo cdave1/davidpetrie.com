@@ -955,6 +955,14 @@ a {
   word-break: normal;
 }
 
+.prose .code-block--wrap pre,
+.prose .code-block--wrap pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prose .code-block--wrap pre code { display: block; }
+
 .prose-date { margin-top: 3rem; color: var(--muted); font-size: var(--step-small); }
 
 .doc { align-items: start; }
@@ -1390,17 +1398,8 @@ a {
     animation-delay: calc(var(--i, 0) * 90ms + 420ms);
   }
 
-  .js [data-reveal] {
-    opacity: 0;
-    transform: translateY(24px);
-    transition: opacity 700ms var(--ease-out), transform 900ms var(--ease-out);
-    transition-delay: calc(var(--i, 0) * 75ms);
-  }
-
-  .js [data-reveal][data-in] { opacity: 1; transform: none; }
-
-  /* the clip sits on the picture, not on the observed element: a fully clipped target never intersects */
-  .js [data-reveal='shutter'] { opacity: 1; transform: none; }
+  /* Scrolled content no longer fades or rises in; only the reading shelf's pictures keep their wipe.
+     The clip sits on the picture, not on the observed element: a fully clipped target never intersects. */
   .js [data-reveal='shutter'] img {
     clip-path: inset(0 0 100% 0);
     transform: scale(1.12);

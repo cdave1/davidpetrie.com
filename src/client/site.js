@@ -1,15 +1,8 @@
 // The only script the site sends to the browser. Pages are complete without it.
 
-// Section entrances: each [data-reveal] element arrives once as it enters the viewport.
-// The hidden state only applies under html.js, so content stays visible if this never runs.
+// Marks each [data-reveal] element with data-in once it enters the viewport. Only the
+// data-reveal="shutter" pictures animate on it; everything else is simply visible.
 function reveal() {
-    // Markdown pages cannot carry attributes, so their blocks below the first screen are tagged here.
-    for (const el of document.querySelectorAll('.prose > h1, .prose > h2, .prose > h3, .prose > ul, .prose > p > img')) {
-        if (!el.hasAttribute('data-reveal') && el.getBoundingClientRect().top > window.innerHeight) {
-            el.setAttribute('data-reveal', '');
-        }
-    }
-
     const pending = document.querySelectorAll('[data-reveal]:not([data-in])');
     if (!('IntersectionObserver' in window)) {
         pending.forEach((el) => el.setAttribute('data-in', ''));
